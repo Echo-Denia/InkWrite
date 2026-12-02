@@ -47,28 +47,31 @@ class Config:
     jitter_rot: float = 0.6  # whole page rotation deg
 
     # --- jitter (ink layer) ---
-    jit_dx: float = 1.4
-    jit_dy: float = 1.4
-    jit_rot: float = 0.5  # per-glyph rotation deg
+    # The handwriting font already carries its own variation.  Keeping the
+    # raster jitter gentle avoids shearing a glyph's disconnected strokes into
+    # separate pieces, which reads as "broken print" rather than handwriting.
+    jit_dx: float = 1.0
+    jit_dy: float = 1.0
+    jit_rot: float = 0.3  # per-glyph rotation deg
     jit_scale: float = 0.035
     jit_alpha_min: float = 0.82
-    jit_slant: float = 4.0  # whole-page handwriting slant, degrees
-    jit_baseline: float = 2.6  # per-line baseline drift px @300dpi
-    jit_line_rot: float = 0.44  # per-line rotation deg
-    jit_gap: float = 1.6  # per-glyph horizontal spacing drift px
-    jit_size: float = 0.055  # per-glyph font-size variation (ratio)
-    jit_line_gap: float = 2.2  # per-line vertical spacing drift px
+    jit_slant: float = 2.5  # whole-page handwriting slant, degrees
+    jit_baseline: float = 1.6  # per-line baseline drift px @300dpi
+    jit_line_rot: float = 0.25  # per-line rotation deg
+    jit_gap: float = 0.8  # per-glyph horizontal spacing drift px
+    jit_size: float = 0.03  # per-glyph font-size variation (ratio)
+    jit_line_gap: float = 1.2  # per-line vertical spacing drift px
 
     # --- per-category jitter multipliers ---
     # Each multiplier scales the base jit_* values for a glyph category.
     # Set to 0 to disable jitter for that category, >1 to exaggerate.
-    jit_mul_cjk: float = 1.2  # Chinese / CJK characters
+    jit_mul_cjk: float = 0.8  # Chinese / CJK characters
     jit_mul_latin: float = 0.2  # English letters (A-Z, a-z)
     jit_mul_digit: float = 0  # Numeric digits (0-9)
     jit_mul_symbol: float = 0  # Math symbols, punctuation
 
     # --- corrections (mistake simulation) ---
-    error_rate: float = 0.030  # fraction of glyphs that get corrected
+    error_rate: float = 0.015  # fraction of glyphs that get corrected
     error_mode: str = "mix"  # "cross" | "blob" | "mix"
     error_subtle: bool = True  # lighter marks that read as pen, not annotation
 

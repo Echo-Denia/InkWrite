@@ -144,7 +144,17 @@ def math_safe(s: str) -> str:
     s = re.sub(r"^\\begin\{equation\*\?\}", "", s)
     s = re.sub(r"\\end\{equation\*\?\}$", "", s)
     s = re.sub(r"\\label\{[^}]*\}", "", s)
-    return clean_latex_math(s)
+    s = clean_latex_math(s)
+    # OCR/TeX aliases whose glyphs are not covered by the handwriting `range`.
+    # Normalising them lets the existing --math-symbols mapping take effect.
+    s = re.sub(r"\\neq\b", r"\\ne", s)
+    s = re.sub(r"\\to\b", r"\\rightarrow", s)
+    s = re.sub(r"\\leqslant\b", r"\\leq", s)
+    s = re.sub(r"\\geqslant\b", r"\\geq", s)
+    # \mathbb{R} renders in Latin Modern blackboard-bold. Rewrite the common
+    # number sets to \mathrm so the handwriting font supplies the letter.
+    s = re.sub(r"\\mathbb\s*\{([A-Za-z])\}", r"\\mathrm{\1}", s)
+    return s
 
 
 def _has_tex_spaces(s: str) -> bool:
@@ -162,16 +172,12 @@ def _display_body(block: Block) -> str:
 def render_math_block(block: Block) -> str:
     """Render a display-math block; return '' if too risky to compile.
 
-    Display math is emitted as ``$\\displaystyle …$`` inside a ``center``
-    environment instead of ``equation``/``align``.  Those environments are
-    single unbreakable horizontal boxes, so an over-long formula runs off the
-    page; making it an ordinary paragraph lets TeX's own line breaker wrap it
-    at relation operators (``=``, ``\\xlongequal``, …) using the standard
-    \\relpenalty/\\binoppenalty.  That is far more robust than picking break
-    points by hand: a hand-placed ``\\\\`` cannot know the available width, and
-    when it guesses a spot inside a group (e.g. ``\\underline{…}``) it
-    produces an empty continuation line plus, inside an ``align`` cell, a
-    spurious ``&``.
+    Display math is emitted as ``$\\displaystyle …$`` inside a ``flushleft``
+    environment instead of ``equation``/``align``.  ``center`` gives every
+    formula a typeset, symmetric indent that never happens in handwritten
+    notes; left alignment matches how people actually copy working down a
+    page.  Keeping it as a paragraph (rather than a math display) also lets
+    TeX break over-long formulas at relation operators.
     """
     body = _display_body(block)
     if not body:
@@ -180,11 +186,11 @@ def render_math_block(block: Block) -> str:
 
     if block.numbered:
         return (
-            "\\begin{center}\\refstepcounter{equation}$\\displaystyle\n"
+            "\\begin{flushleft}\\refstepcounter{equation}$\\displaystyle\n"
             + body
-            + "\n$\\quad(\\theequation)\\end{center}"
+            + "\n$\\quad(\\theequation)\\end{flushleft}"
         )
-    return "\\begin{center}$\\displaystyle\n" + body + "\n$\\end{center}"
+    return "\\begin{flushleft}$\\displaystyle\n" + body + "\n$\\end{flushleft}"
 
 
 def render_runs(runs: list[dict]) -> str:
@@ -206,9 +212,12 @@ def render_runs(runs: list[dict]) -> str:
 
 
 def render_heading(block: Block) -> str:
+    # ctexart's \section is ~2x body size and switches to a bold shape the
+    # handwriting font lacks, which reads as printed typesetting. Keep the
+    # hierarchy with size only, using the same handwriting font as the body.
     depth = max(1, min(block.level or 1, 3))
-    cmd = {1: "\\section", 2: "\\subsection", 3: "\\subsubsection"}[depth]
-    return f"{cmd}{{{escape_text(block.text)}}}"
+    size = {1: r"\large", 2: r"\normalsize", 3: r"\normalsize"}[depth]
+    return f"\\noindent{{{size} {escape_text(block.text)}}}\\par\\smallskip"
 
 
 def render_block(block: Block) -> str:
@@ -350,7 +359,7 @@ def render_document(cfg: Config, doc: Document) -> str:
 \usepackage[margin={margin}mm]{{geometry}}
 \usepackage{{parskip}}
 \linespread{{{cfg.linespread}}}
-\pagestyle{{plain}}{lsblock}
+\pagestyle{{empty}}{lsblock}
 \begin{{document}}
 """
     body_blocks = []
