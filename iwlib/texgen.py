@@ -27,38 +27,54 @@ def escape_text(s: str) -> str:
     return "".join(out)
 
 
-#: standalone latin letter in math — not part of a command like \sin, and not
-#: already inside a \mathrm / \text / \operatorname brace.
+#: match a run of Latin letters that is NOT part of a command name (i.e. the
+#: first letter is not preceded by a backslash).  Used for both brace contents
+#: and bare top-level runs AFTER backslash-commands have been stashed, so
+#: multi-letter runs like "AK"/"Bx" are wrapped as a unit while \sin and
+#: \leftrightarrow stay safe.
 #:
 #: We use \\mathrm (not \\symup) because \\symup renders from the Mathematical
 #: Alphanumeric Symbols block (e.g. U+1D403 for upright D), which handwriting
 #: fonts don't have.  \\mathrm uses the text font (\\setmainfont → handwriting
 #: font) and renders Basic Latin codepoints (U+0044 for D) that the font
 #: definitely provides.
-#: match a *standalone* Latin letter — not part of a command (\sin, \det) and
-#: not adjacent to other letters.  Used for bare (un-braced) letters in the
-#: body after all braces and font commands have been stashed away.
-_MATH_LATIN_RE = re.compile(
-    r"(?<!\\)(?<![a-zA-Z])([A-Za-z])(?![a-zA-Z{])"
+_LATIN_SEQ_RE = re.compile(r"(?<!\\)[A-Za-z]+")
+
+#: Math-bold wrappers.  The handwriting font has no bold face, so unicode-math
+#: renders these from Latin Modern Math's Mathematical Alphanumeric Symbols —
+#: exactly the printed A/K/B/X/F letters.  Collapse them; the handwriting font
+#: supplies the glyph instead.  One level of nested braces is kept so
+#: \boldsymbol{\mathrm{K}} becomes \mathrm{K}, not a half-stripped command.
+_BOLD_WRAPPER_RE = re.compile(
+    r"\\(?:boldsymbol|pmb|bm|mathbf|symbf|symbfit|mathit)\s*"
+    r"\{((?:[^{}]|\{[^{}]*\})*)\}"
 )
 
-#: match a run of Latin letters that is NOT part of a command name (i.e. the
-#: first letter is not preceded by a backslash).  Only used inside brace
-#: contents AFTER backslash-commands have been temporarily stashed, so
-#: sequences like "ij"/"nj" are wrapped while \leftrightarrow etc. are safe.
-_LATIN_SEQ_RE = re.compile(r"(?<!\\)[A-Za-z]+")
+
+def _strip_math_bold(body: str) -> str:
+    for _ in range(5):
+        new = _BOLD_WRAPPER_RE.sub(r"\1", body)
+        if new == body:
+            break
+        body = new
+    return body
 
 
 def _wrap_math_latin(body: str) -> str:
-    """Wrap bare Latin letters in \\mathrm so they use the handwriting font.
+    """Wrap every Latin letter run in \\mathrm so it uses the handwriting font.
 
     Processes brace contents so subscript/superscript letters are wrapped too:
       a_{ij} → a_{\\mathrm{ij}} → \\mathrm{a}_{\\mathrm{ij}}.
-    Letters inside font commands (\\mathbb, \\mathbf, \\text, …), existing
-    \\mathrm{} wrappers, and array/tabular column-specs ({c c c}) are left
-    untouched.
+    Bare top-level runs are wrapped as well:
+      B = AK  →  \\mathrm{B} = \\mathrm{AK}
+    Math-bold wrappers (\\boldsymbol, \\pmb, …) are dropped since the
+    handwriting font has no bold face.  Letters inside \\mathbb / \\text /
+    \\operatorname and array/tabular column-specs ({c c c}) are left untouched.
     """
-    body = body.replace("\\\\", "\x00ROWSEP\x00")
+    # letter-free placeholder: a run of ASCII letters here would be swallowed
+    # by _LATIN_SEQ_RE in step 3 and break every array row separator.
+    body = body.replace("\\\\", "\x00\x00")
+    body = _strip_math_bold(body)
 
     # 1) protect known LaTeX font/text commands AND \\begin{env}[colspec] /
     #    \\end{env} so that column-spec letters (e.g. the four 'c's in
@@ -118,12 +134,26 @@ def _wrap_math_latin(body: str) -> str:
 
     body = re.sub(r"\{([^{}]*)\}", _stash_brace, body)
 
-    # 3) wrap bare (un-braced) standalone Latin letters.  At this point all
-    #    braces and font commands are stashed, so only command names (\\det,
-    #    \\sin, ... — anchored by \\) and truly bare letters remain.
-    body = _MATH_LATIN_RE.sub(
-        lambda m: r"\mathrm{" + m.group(1) + "}", body
+    # 3) wrap bare (un-braced) Latin runs at top level.  At this point braces
+    #    and font commands are stashed; stash the remaining backslash commands
+    #    first so multi-letter runs like "AK" / "Bx" are wrapped as a unit
+    #    while \sin, \det, \boldsymbol, … stay intact.
+    prot_cmds: dict[str, str] = {}
+    _c = 0
+
+    def _stash_top_cmd(m: re.Match) -> str:
+        nonlocal _c
+        key = f"\x05{_c}\x05"
+        prot_cmds[key] = m.group(0)
+        _c += 1
+        return key
+
+    body = _CMD_RE.sub(_stash_top_cmd, body)
+    body = _LATIN_SEQ_RE.sub(
+        lambda m: r"\mathrm{" + m.group(0) + "}", body
     )
+    for key, val in prot_cmds.items():
+        body = body.replace(key, val)
 
     # 4) restore (braces first so \mathrm{} from step 2 is visible to font
     #    commands that may wrap them, e.g. \mathbf{\mathrm{x}})
@@ -132,7 +162,7 @@ def _wrap_math_latin(body: str) -> str:
     for key, val in prot_font.items():
         body = body.replace(key, val)
 
-    body = body.replace("\x00ROWSEP\x00", "\\\\")
+    body = body.replace("\x00\x00", "\\\\")
     return body
 
 
@@ -346,9 +376,9 @@ def render_document(cfg: Config, doc: Document) -> str:
 % unicode-math: handwriting font for letters + digits only (upright, via
 % \\mathrm).  Math-italic ranges are NOT mapped because handwriting fonts lack
 % the Mathematical Alphanumeric Symbols block (U+1D400–U+1D7FF).
-% Standalone Latin letters in formulas are wrapped in \\mathrm{{}} by the
-% renderer so they use the text font (\\setmainfont → handwriting → Basic Latin
-% codepoints the font actually has).
+% Latin letter runs (including multi-letter ones like AK) are wrapped in
+% \\mathrm{{}} by the renderer so they use the text font
+% (\\setmainfont → handwriting → Basic Latin codepoints the font actually has).
 % All operators (=, <, >, +, -), symbols (\\times, \\neq, \\sum, arrows...) and
 % Greek letters stay on Latin Modern Math.
 \usepackage{{unicode-math}}
