@@ -11,8 +11,9 @@ fonts/
 线代/
 2/
 *.ttf
-# 矢量化工具 potrace 便携版随工程附带（GPLv2，保留）
-# 仅忽略第三方模型目录，potrace 必须保留
+# 第三方组件不随仓库分发（GPLv2 potrace、FontDiffuser 均由用户自行安装）
+handfont/lib/potrace*/
+handfont/lib/potrace-1.16.win64.zip
 handfont/lib/fontdiffuser/
 *.png
 # Python 缓存 / 临时产物
@@ -81,5 +82,5 @@ handfont/data/*_书写对照表.html
 #   handfont/templates/           （PDF 模板 + layout.json，可打印）
 #   一键运行_*.bat / *.sh
 #   00_安装依赖.md / requirements.txt
-#   lib/potrace-1.16.win64/       （矢量化工具，GPLv2，随工程附带）
+# 注意：lib/potrace*（GPLv2 第三方工具）不随仓库附带，用户需自行安装或放入本地 lib/ 目录。
 # ---------------------------------------------------------------------

@@ -26,7 +26,7 @@ if exist "%SCRIPT_DIR%..\scripts\03_slice_sheet.py" (
 )
 if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
 
-REM --- potrace 便携版随工程附带，加到 PATH（vector 模式必需） ---
+REM --- 若本地自行放置了 potrace 便携版到 lib\potrace-1.16.win64，则加入 PATH（仓库不随附分发） ---
 set "PATH=%PATH%;%ROOT%\lib\potrace-1.16.win64"
 
 REM --- Python 环境 ---

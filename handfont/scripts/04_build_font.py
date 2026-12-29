@@ -37,7 +37,7 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
-# potrace 便携版随工程附带（lib/potrace-1.16.win64/），但它不在系统 PATH 上。
+# 若用户自行下载了 potrace 便携版到 lib/potrace-1.16.win64/（仓库不随附分发），它不在系统 PATH 上。
 # 这里主动把它加进去，否则 have_potrace() 返回 False，会静默退化成 OpenCV
 # 多边形轮廓（直线段、笔画发硬），出片质量明显下降。
 _POTRACE_DIR = os.path.join(ROOT, "lib", "potrace-1.16.win64")
